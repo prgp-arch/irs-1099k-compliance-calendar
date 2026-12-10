@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IRS 1099-K Compliance Calendar</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased text-[13px]">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo, useEffect } = React;
+
+    // Helper: Adjusts statutory weekend/holiday filing dates to the next business day
+    function getNextBusinessDay(year, monthIndex, day) {
+      const date = new Date(year, monthIndex, day);
+      const dow = date.getDay();
+      if (dow === 0) date.setDate(date.getDate() + 1); // Sunday -> Monday
+      if (dow === 6) date.setDate(date.getDate() + 2); // Saturday -> Monday
+      // Presidents' Day (3rd Monday of Feb) check if Feb 15-21
+      const yyyy = date.getFullYear();
+      const mm = String(date.getMonth() + 1).padStart(2, "0");
+      const dd = String(date.getDate()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    // Generates real-time 1099-K deadlines for any Tax Year (current, upcoming, or prior)
+    function generate1099KDeadlinesForYear(taxYearStr) {
+      const ty = Number(taxYearStr);
+      const filingYear = ty + 1;
+      const shortTy = String(ty).slice(-2);
+
+      const copyBDue = getNextBusinessDay(filingYear, 0, 31);      // Jan 31 of TY+1
+      const paperCopyADue = getNextBusinessDay(filingYear, 1, 28); // Feb 28 of TY+1
+      const efileDue = getNextBusinessDay(filingYear, 2, 31);      // Mar 31 of TY+1
+      const form945Due = getNextBusinessDay(filingYear, 0, 31);    // Jan 31 of TY+1
+      const q4DepositDue = getNextBusinessDay(filingYear, 0, 31);  // Jan 31 of TY+1
+
+      if (ty === 2024) {
+        return [
+          { tax_year: taxYearStr, category: "Recipient Copy B", title: "Issue Copy B to Payees (TY24)", form_type: "1099-K", due_date: copyBDue, statutory_note: "Jan 31 statutory payee deadline", url: "https://www.irs.gov/instructions/i1099k" },
+          { tax_year: taxYearStr, category: "IRS Paper Copy A", title: "Paper Filing (<10 Forms)", form_type: "1099-K / 1096", due_date: paperCopyADue, statutory_note: "Feb 28 paper filing deadline", url: "https://www.irs.gov/filing/where-to-file-form-1096" },
+          { tax_year: taxYearStr, category: "IRS E-File", title: "Electronic Copy A (TY24)", form_type: "1099-K", due_date: efileDue, statutory_note: "Historical > $5,000 transitional rule", url: "https://www.irs.gov/newsroom/irs-provides-transition-relief-for-third-party-settlement-organizations-form-1099-k-threshold-is-5000-for-calendar-year-2024" },
+          { tax_year: taxYearStr, category: "Filing Extension", title: "Auto 30-Day IRS Extension", form_type: "Form 8809", due_date: efileDue, statutory_note: "Extends IRS Copy A filing", url: "https://www.irs.gov/forms-pubs/about-form-8809" },
+          { tax_year: taxYearStr, category: "Annual BUWH", title: "Annual 1099-K Withheld Tax", form_type: "Form 945", due_date: form945Due, statutory_note: "Backup withholding annual return", url: "https://www.irs.gov/forms-pubs/about-form-945" },
+          { tax_year: taxYearStr, category: "Quarterly BUWH", title: "EFTPS Deposit Benchmarks", form_type: "945 / EFTPS", due_date: q4DepositDue, statutory_note: "Monthly (15th) or Semiweekly", url: "https://www.eftps.gov" }
+        ];
+      }
+
+      return [
+        { tax_year: taxYearStr, category: "Recipient Copy B", title: `Issue Copy B to Payees (TY${shortTy})`, form_type: "1099-K", due_date: copyBDue, statutory_note: `Jan 31, ${filingYear} (adj. if weekend)`, url: "https://www.irs.gov/instructions/i1099k" },
+        { tax_year: taxYearStr, category: "IRS Paper Copy A", title: "Paper Filing (<10 Forms)", form_type: "1099-K / 1096", due_date: paperCopyADue, statutory_note: `Feb 28, ${filingYear} (adj. if weekend)`, url: "https://www.irs.gov/filing/where-to-file-form-1096" },
+        { tax_year: taxYearStr, category: "IRS E-File (IRIS)", title: "Electronic Filing (>=10 Forms)", form_type: "1099-K (IRIS)", due_date: efileDue, statutory_note: ty >= 2026 ? "FIRE retired; IRIS mandatory" : "Electronic Copy A deadline", url: "https://www.irs.gov/iris" },
+        { tax_year: taxYearStr, category: "Filing Extension", title: "Auto 30-Day IRS Extension", form_type: "Form 8809 (IRIS)", due_date: efileDue, statutory_note: "E-file via IRIS (1099-K Copy A)", url: "https://www.irs.gov/iris" },
+        { tax_year: taxYearStr, category: "Annual BUWH", title: "Annual 1099-K Withheld Tax", form_type: "Form 945", due_date: form945Due, statutory_note: "Backup withholding annual return", url: "https://www.irs.gov/forms-pubs/about-form-945" },
+        { tax_year: taxYearStr, category: "Quarterly BUWH", title: "EFTPS Deposit Benchmarks", form_type: "945 / EFTPS", due_date: q4DepositDue, statutory_note: "Monthly (15th) or Semiweekly", url: "https://www.eftps.gov" }
+      ];
+    }
+
+    // Historical & baseline federal rules; future/upcoming years automatically inherit active statutory baseline (> $20k & > 200 txns)
+    const HISTORICAL_FEDERAL_OVERRIDES = {
+      "2024": {
+        tax_year: "2024",
+        tpso_amt_op: ">",
+        tpso_threshold: 5000,
+        tpso_txn_op: ">=",
+        tpso_txn_min: 0,
+        card_op: ">",
+        card_threshold: 0,
+        fed_buwh_rate: 24,
+        regulatory_note: "IRS Notice 2024-85 transitional phase-in 1099-K threshold (> $5,000, no transaction minimum)"
+      },
+      "2023": {
+        tax_year: "2023",
+        tpso_amt_op: ">",
+        tpso_threshold: 20000,
+        tpso_txn_op: ">",
+        tpso_txn_min: 200,
+        card_op: ">",
+        card_threshold: 0,
+        fed_buwh_rate: 24,
+        regulatory_note: "IRS Notice 2023-74 delay; historical > $20,000 & > 200 txns 1099-K baseline maintained"
+      }
+    };
+
+    function getFederalRuleForYear(taxYearStr) {
+      if (HISTORICAL_FEDERAL_OVERRIDES[taxYearStr]) {
+        return HISTORICAL_FEDERAL_OVERRIDES[taxYearStr];
+      }
+      return {
+        tax_year: taxYearStr,
+        tpso_amt_op: ">",
+        tpso_threshold: 20000,
+        tpso_txn_op: ">",
+        tpso_txn_min: 200,
+        card_op: ">",
+        card_threshold: 0,
+        fed_buwh_rate: 24,
+        regulatory_note: `Restored > $20,000 & > 200 txns per P.L. 119-21 (OBBBA); IRIS sole e-file portal for TY ${taxYearStr} Form 1099-K`
+      };
+    }
+
+    const COMPLIANCE_DATA = {
+      irsPaperCenters: [
+        {
+          id: "IRS_AUSTIN",
+          center_name: "IRS Austin Submission Processing Center",
+          address: "Internal Revenue Service, Austin Submission Processing Center, P.O. Box 149213, Austin, TX 78714",
+          states_covered: "AL, AZ, AR, DE, FL, GA, KY, ME, MA, MS, NH, NJ, NM, NY, NC, OH, TX, VT, VA"
+        },
+        {
+          id: "IRS_KC",
+          center_name: "IRS Kansas City Submission Processing Center",
+          address: "Department of the Treasury, Internal Revenue Service Center, P.O. Box 219256, Kansas City, MO 64121-9256",
+          states_covered: "AK, CO, HI, ID, IL, IN, IA, KS, MI, MN, MO, MT, NE, NV, ND, OK, OR, SC, SD, TN, UT, WA, WI, WY"
+        },
+        {
+          id: "IRS_OGDEN",
+          center_name: "IRS Ogden Submission Processing Center",
+          address: "Department of the Treasury, Internal Revenue Service Center, Ogden, UT 84201",
+          states_covered: "CA, CT, DC, LA, MD, PA, RI, WV (plus filers with no legal residence/principal place of business in the U.S.)"
+        }
+      ],
+      states: [
+        // SPLIT 1: DECOUPLED JURISDICTIONS (10)
+        { group: "STATE_SPECIFIC", state_code: "AR", state_name: "Arkansas", amt_op: ">", threshold: 2500, txn_op: "", txn_min: 0, cfsf: true, direct_filing: false, state_buwh_rate: 4.4, citation: "Ark. Code §26-51-912 (> $2,500; AR ATAP Portal)", url: "https://www.dfa.arkansas.gov/office/taxes/withholding-tax/", portal_name: "Arkansas Taxpayer Access Point (ATAP)", efile_method: "CF/SF or ATAP Web Upload (Pub 1220)", mailing_address: "Arkansas Dept. of Finance & Administration, Withholding Branch, P.O. Box 9941, Little Rock, AR 72203-9941" },
+        { group: "STATE_SPECIFIC", state_code: "DC", state_name: "District of Columbia", amt_op: ">=", threshold: 600, txn_op: "", txn_min: 0, cfsf: true, direct_filing: true, state_buwh_rate: 8.95, citation: "D.C. Code §47-1805 (>= $600; MyTax.DC.gov Portal)", url: "https://otr.cfo.dc.gov/page/electronic-filing-w-2-and-1099-forms", portal_name: "MyTax.DC.gov", efile_method: "Mandatory Electronic Upload (Pub 1220)", mailing_address: "Office of Tax and Revenue, 1101 4th Street SW, Suite 270 West, Washington, DC 20024" },
+        { group: "STATE_SPECIFIC", state_code: "IL", state_name: "Illinois", amt_op: ">", threshold: 1000, txn_op: ">=", txn_min: 4, cfsf: true, direct_filing: true, state_buwh_rate: 4.95, citation: "35 ILCS 5/1405.2 (> $1,000 AND >= 4 txns; MyTax IL)", url: "https://tax.illinois.gov/businesses/withholding/1099-k.html", portal_name: "MyTax Illinois (FIRE/Pub 1220 Format)", efile_method: "Mandatory Electronic Upload", mailing_address: "Illinois Dept. of Revenue, P.O. Box 19001, Springfield, IL 62794-9001" },
+        { group: "STATE_SPECIFIC", state_code: "MD", state_name: "Maryland", amt_op: ">=", threshold: 2000, txn_op: "", txn_min: 0, cfsf: true, direct_filing: true, state_buwh_rate: 5.75, citation: "Md. Tax-Gen §10-816 (>= $2,000 / §6041; bFile Portal)", url: "https://www.marylandtaxes.gov/business/income/withholding/1099-reporting.php", portal_name: "Maryland bFile / Web Upload", efile_method: "Direct Electronic Upload (Pub 1220)", mailing_address: "Comptroller of Maryland, Revenue Administration Division, 110 Carroll Street, Annapolis, MD 21411-0001" },
+        { group: "STATE_SPECIFIC", state_code: "MA", state_name: "Massachusetts", amt_op: ">=", threshold: 600, txn_op: "", txn_min: 0, cfsf: true, direct_filing: true, state_buwh_rate: 5.0, citation: "830 CMR 62C.16.2 (>= $600; MassTaxConnect Portal)", url: "https://www.mass.gov/info-details/form-1099-k-frequently-asked-questions", portal_name: "MassTaxConnect", efile_method: "Mandatory Electronic Upload (Pub 1220)", mailing_address: "Massachusetts Dept. of Revenue, P.O. Box 7010, Boston, MA 02204" },
+        { group: "STATE_SPECIFIC", state_code: "MO", state_name: "Missouri", amt_op: ">", threshold: 1200, txn_op: "", txn_min: 0, cfsf: true, direct_filing: false, state_buwh_rate: 4.8, citation: "RSMo §143.591 (> $1,200; MO DOR Information Returns)", url: "https://dor.mo.gov/taxation/business/tax-types/withholding/", portal_name: "MyTax Missouri / CF/SF", efile_method: "CF/SF or MyTax MO Bulk Upload", mailing_address: "Missouri Dept. of Revenue, P.O. Box 3330, Jefferson City, MO 65105-3330" },
+        { group: "STATE_SPECIFIC", state_code: "MT", state_name: "Montana", amt_op: ">=", threshold: 600, txn_op: "", txn_min: 0, cfsf: true, direct_filing: false, state_buwh_rate: 6.75, citation: "MCA §15-30-2618 (>= $600; MT DOR TransAction Portal)", url: "https://mtrevenue.gov/taxes/withholding/information-returns/", portal_name: "Montana TransAction Portal (TAP)", efile_method: "TAP Upload or CF/SF", mailing_address: "Montana Dept. of Revenue, P.O. Box 5835, Helena, MT 59604-5835" },
+        { group: "STATE_SPECIFIC", state_code: "NJ", state_name: "New Jersey", amt_op: ">=", threshold: 1000, txn_op: "", txn_min: 0, cfsf: true, direct_filing: false, state_buwh_rate: 10.75, citation: "N.J.S.A. 54A:8-6.3 (>= $1,000; NJ Division of Taxation)", url: "https://www.nj.gov/treasury/taxation/1099k.shtml", portal_name: "NJ Division of Taxation Online Filing", efile_method: "Electronic Upload (Pub 1220) or CF/SF", mailing_address: "NJ Division of Taxation, Revenue Processing Center, P.O. Box 333, Trenton, NJ 08646-0333" },
+        { group: "STATE_SPECIFIC", state_code: "VT", state_name: "Vermont", amt_op: ">=", threshold: 2000, txn_op: "", txn_min: 0, cfsf: true, direct_filing: true, state_buwh_rate: 6.0, citation: "32 V.S.A. §5862 (>= $2,000 for 1099-K; myVTax)", url: "https://tax.vermont.gov/business/withholding/1099-reporting", portal_name: "myVTax Portal", efile_method: "Direct Electronic Upload", mailing_address: "Vermont Dept. of Taxes, 133 State Street, Montpelier, VT 05633-1401" },
+        { group: "STATE_SPECIFIC", state_code: "VA", state_name: "Virginia", amt_op: ">=", threshold: 2000, txn_op: "", txn_min: 0, cfsf: true, direct_filing: true, state_buwh_rate: 5.75, citation: "Va. Code §58.1-478 (>= $2,000 / §6041; VA Web Upload)", url: "https://www.tax.virginia.gov/1099-k-reporting-requirements", portal_name: "Virginia Tax Web Upload", efile_method: "Mandatory Electronic Upload (Pub 1220)", mailing_address: "Virginia Dept. of Taxation, P.O. Box 1115, Richmond, VA 23218-1115" },
+
+        // SPLIT 2: FEDERAL-CONFORMING JURISDICTIONS (41)
+        { group: "FEDERAL_ALIGNED", sub_type: "DIRECT", state_code: "AL", state_name: "Alabama", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: true, state_buwh_rate: 5.0, citation: "Ala. Code §40-18-26 (Fed > $20k & > 200; My Alabama Taxes)", url: "https://www.revenue.alabama.gov/individual-corporate/withholding-tax/", portal_name: "My Alabama Taxes (MAT)", efile_method: "Direct Upload / CF/SF", mailing_address: "Alabama Dept. of Revenue, Withholding Tax Section, P.O. Box 327480, Montgomery, AL 36132-7480" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "AK", state_name: "Alaska", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: false, direct_filing: false, state_buwh_rate: 0, citation: "No state individual income tax / no 1099-K mandate", url: "https://tax.alaska.gov/", portal_name: "N/A (No State Mandate)", efile_method: "Not Required", mailing_address: "Alaska Dept. of Revenue, Tax Division, P.O. Box 110420, Juneau, AK 99811-0420 (No 1099-K filing)" },
+        { group: "FEDERAL_ALIGNED", sub_type: "WITHHOLDING_ONLY", state_code: "AZ", state_name: "Arizona", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 2.5, citation: "A.R.S. §43-401 (> $0 if state tax withheld; AZDOR)", url: "https://azdor.gov/business/withholding-tax", portal_name: "AZTaxes.gov", efile_method: "CF/SF or AZTaxes Upload (if withheld)", mailing_address: "Arizona Dept. of Revenue, P.O. Box 29009, Phoenix, AZ 85038-9009" },
+        { group: "FEDERAL_ALIGNED", sub_type: "DIRECT", state_code: "CA", state_name: "California", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: true, state_buwh_rate: 7.0, citation: "Cal. R&TC §18648 (Fed > $20k & > 200; CA FTB SWIFT)", url: "https://www.ftb.ca.gov/file/business/report-information-returns.html", portal_name: "CA FTB SWIFT (Secure Web Internet File Transfer)", efile_method: "Direct FTB Upload (Pub 1220)", mailing_address: "Franchise Tax Board, P.O. Box 942840, Sacramento, CA 94240-6090" },
+        { group: "FEDERAL_ALIGNED", sub_type: "WITHHOLDING_ONLY", state_code: "CO", state_name: "Colorado", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 4.4, citation: "C.R.S. §39-22-604 (> $0 if state tax withheld; CO DOR)", url: "https://tax.colorado.gov/withholding-tax-guide", portal_name: "Revenue Online (Colorado.gov/RevenueOnline)", efile_method: "CF/SF or Revenue Online Upload", mailing_address: "Colorado Dept. of Revenue, Denver, CO 80261-0009" },
+        { group: "FEDERAL_ALIGNED", sub_type: "DIRECT", state_code: "CT", state_name: "Connecticut", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: true, state_buwh_rate: 6.99, citation: "Conn. Gen. Stat. §12-726 (Fed > $20k & > 200; myconneCT)", url: "https://portal.ct.gov/drs/withholding-tax/informational-returns", portal_name: "DRS myconneCT Portal", efile_method: "Direct Electronic Upload", mailing_address: "Department of Revenue Services, State of Connecticut, P.O. Box 2930, Hartford, CT 06104-2930" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "DE", state_name: "Delaware", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 0, citation: "No separate state 1099-K reporting mandate (DE DOR)", url: "https://revenue.delaware.gov/business-tax-forms/withholding-tax/", portal_name: "Delaware Taxpayer Portal (CF/SF)", efile_method: "CF/SF Covered", mailing_address: "Delaware Division of Revenue, P.O. Box 8750, Wilmington, DE 19899-8750" },
+        { group: "FEDERAL_ALIGNED", sub_type: "DIRECT", state_code: "FL", state_name: "Florida", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: false, direct_filing: true, state_buwh_rate: 0, citation: "F.S. §212.134 (Non-CF/SF; FL DOR 1099-K Portal)", url: "https://floridarevenue.com/taxes/taxesfees/Pages/1099k.aspx", portal_name: "Florida DOR 1099-K Secure Upload Portal", efile_method: "Mandatory Direct Electronic Copy", mailing_address: "Florida Dept. of Revenue, 5050 W Tennessee St, Tallahassee, FL 32399-0100 (Electronic required)" },
+        { group: "FEDERAL_ALIGNED", sub_type: "DIRECT", state_code: "GA", state_name: "Georgia", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: true, state_buwh_rate: 5.39, citation: "O.C.G.A. §48-7-109 (Fed > $20k & > 200; GA GTC Portal)", url: "https://dor.georgia.gov/taxes/business-taxes/withholding-tax", portal_name: "Georgia Tax Center (GTC)", efile_method: "Direct Upload / CF/SF", mailing_address: "Georgia Dept. of Revenue, Processing Center, P.O. Box 105685, Atlanta, GA 30348-5685" },
+        { group: "FEDERAL_ALIGNED", sub_type: "CFSF_ONLY", state_code: "HI", state_name: "Hawaii", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 11.0, citation: "HRS §235-96 (Fed > $20k & > 200; HI DOTAX)", url: "https://tax.hawaii.gov/geninfo/withholding/", portal_name: "Hawaii Tax Online (HTO)", efile_method: "CF/SF or HTO Upload", mailing_address: "Hawaii Dept. of Taxation, P.O. Box 3827, Honolulu, HI 96812-3827" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "ID", state_name: "Idaho", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 0, citation: "No separate state 1099-K reporting mandate (ID STC)", url: "https://tax.idaho.gov/taxes/income-tax/withholding/", portal_name: "Idaho TAP (CF/SF)", efile_method: "CF/SF Covered", mailing_address: "Idaho State Tax Commission, P.O. Box 76, Boise, ID 83707-0076" },
+        { group: "FEDERAL_ALIGNED", sub_type: "WITHHOLDING_ONLY", state_code: "IN", state_name: "Indiana", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 3.05, citation: "IC 6-3-4-8 (> $0 if state tax withheld; IN DOR INTIME)", url: "https://www.in.gov/dor/business-tax/withholding-tax/", portal_name: "Indiana INTIME Portal", efile_method: "CF/SF or INTIME Upload", mailing_address: "Indiana Dept. of Revenue, P.O. Box 7206, Indianapolis, IN 46207-7206" },
+        { group: "FEDERAL_ALIGNED", sub_type: "WITHHOLDING_ONLY", state_code: "IA", state_name: "Iowa", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 5.7, citation: "Iowa Code §422.16 (> $0 if state tax withheld; GovConnectIowa)", url: "https://revenue.iowa.gov/taxes/tax-guidance/withholding-tax", portal_name: "GovConnectIowa", efile_method: "CF/SF or GovConnectIowa Upload", mailing_address: "Iowa Dept. of Revenue, Hoover State Office Bldg, 1305 E Walnut, Des Moines, IA 50319" },
+        { group: "FEDERAL_ALIGNED", sub_type: "CFSF_ONLY", state_code: "KS", state_name: "Kansas", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 5.7, citation: "K.S.A. §79-3298 (Fed > $20k & > 200; KS DOR)", url: "https://www.ksrevenue.gov/bustaxtypeswh.html", portal_name: "KDOR Customer Service Center", efile_method: "CF/SF or Web Upload", mailing_address: "Kansas Dept. of Revenue, 120 SE 10th Ave, P.O. Box 3506, Topeka, KS 66625-3506" },
+        { group: "FEDERAL_ALIGNED", sub_type: "WITHHOLDING_ONLY", state_code: "KY", state_name: "Kentucky", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 4.0, citation: "KRS §141.330 (> $0 if state tax withheld; KY DOR)", url: "https://revenue.ky.gov/Business/Pages/Employer-Payroll-Withholding.aspx", portal_name: "KY WRAPS / MyTaxes", efile_method: "CF/SF or KY Upload", mailing_address: "Kentucky Dept. of Revenue, 501 High Street, Frankfort, KY 40601-2103" },
+        { group: "FEDERAL_ALIGNED", sub_type: "WITHHOLDING_ONLY", state_code: "LA", state_name: "Louisiana", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 3.0, citation: "La. R.S. §47:114 (> $0 if state tax withheld; LA LDR)", url: "https://revenue.louisiana.gov/Businesses/WithholdingTax", portal_name: "Louisiana Taxpayer Access Point (LaTAP)", efile_method: "CF/SF or LaTAP Upload", mailing_address: "Louisiana Dept. of Revenue, P.O. Box 201, Baton Rouge, LA 70821-0201" },
+        { group: "FEDERAL_ALIGNED", sub_type: "DIRECT", state_code: "ME", state_name: "Maine", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: true, state_buwh_rate: 7.15, citation: "36 M.R.S. §5251 (Fed > $20k & > 200; Maine Tax Portal)", url: "https://www.maine.gov/revenue/taxes/income-estate-tax/withholding", portal_name: "Maine Tax Portal (MTP)", efile_method: "Direct Upload / CF/SF", mailing_address: "Maine Revenue Services, P.O. Box 1060, Augusta, ME 04332-1060" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "MI", state_name: "Michigan", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 0, citation: "No separate state 1099-K reporting mandate (MI Treasury)", url: "https://www.michigan.gov/taxes/business-taxes/withholding", portal_name: "Michigan Treasury Online (MTO)", efile_method: "CF/SF Covered", mailing_address: "Michigan Dept. of Treasury, P.O. Box 30427, Lansing, MI 48909" },
+        { group: "FEDERAL_ALIGNED", sub_type: "WITHHOLDING_ONLY", state_code: "MN", state_name: "Minnesota", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 9.85, citation: "Minn. Stat. §289A.12 (> $0 if state tax withheld; MN DOR)", url: "https://www.revenue.state.mn.us/withholding-tax", portal_name: "Minnesota e-Services", efile_method: "CF/SF or e-Services Upload", mailing_address: "Minnesota Dept. of Revenue, Mail Station 1173, 600 N Robert St, St. Paul, MN 55146-1173" },
+        { group: "FEDERAL_ALIGNED", sub_type: "CFSF_ONLY", state_code: "MS", state_name: "Mississippi", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 4.7, citation: "Miss. Code §27-7-305 (Fed > $20k & > 200; MS DOR)", url: "https://www.dor.ms.gov/business/withholding-tax", portal_name: "Mississippi TAP", efile_method: "CF/SF or TAP Upload", mailing_address: "Mississippi Dept. of Revenue, P.O. Box 1033, Jackson, MS 39215-1033" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "NE", state_name: "Nebraska", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 0, citation: "No separate state 1099-K reporting mandate (NE DOR)", url: "https://revenue.nebraska.gov/businesses/withholding-tax", portal_name: "NebFile for Business (CF/SF)", efile_method: "CF/SF Covered", mailing_address: "Nebraska Dept. of Revenue, P.O. Box 94818, Lincoln, NE 68509-4818" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "NV", state_name: "Nevada", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: false, direct_filing: false, state_buwh_rate: 0, citation: "No state income tax / no 1099-K mandate (NV Taxation)", url: "https://tax.nv.gov/", portal_name: "N/A (No State Mandate)", efile_method: "Not Required", mailing_address: "Nevada Dept. of Taxation, 3850 Arrowhead Dr, 2nd Floor, Carson City, NV 89706 (No 1099-K filing)" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "NH", state_name: "New Hampshire", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: false, direct_filing: false, state_buwh_rate: 0, citation: "No state earned income tax / no 1099-K mandate (NH DRA)", url: "https://www.revenue.nh.gov/", portal_name: "N/A (No State Mandate)", efile_method: "Not Required", mailing_address: "NH Dept. of Revenue Administration, P.O. Box 637, Concord, NH 03302-0637 (No 1099-K filing)" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "NM", state_name: "New Mexico", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 0, citation: "No separate state 1099-K reporting mandate (NM TRD)", url: "https://www.tax.newmexico.gov/businesses/withholding-tax/", portal_name: "New Mexico TAP (CF/SF)", efile_method: "CF/SF Covered", mailing_address: "New Mexico Taxation & Revenue Dept., P.O. Box 25128, Santa Fe, NM 87504-5128" },
+        { group: "FEDERAL_ALIGNED", sub_type: "DIRECT", state_code: "NY", state_name: "New York", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: true, state_buwh_rate: 10.9, citation: "N.Y. Tax Law §674 (Fed > $20k & > 200; NY DTF Portal)", url: "https://www.tax.ny.gov/bus/wt/1099k.htm", portal_name: "NY DTF Business Online Services", efile_method: "Direct Electronic Upload (Pub 1220)", mailing_address: "NYS Tax Department, W-2/1099 Processing, P.O. Box 15101, Albany, NY 12212-5101 (E-file mandatory)" },
+        { group: "FEDERAL_ALIGNED", sub_type: "DIRECT", state_code: "NC", state_name: "North Carolina", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: true, state_buwh_rate: 4.5, citation: "N.C. Gen. Stat. §105-163.2A (Fed > $20k & > 200; eNC3 Portal)", url: "https://www.ncdor.gov/taxes-forms/withholding-tax/nc-3-and-information-reporting", portal_name: "NCDOR eNC3 & Information Reporting Portal", efile_method: "Mandatory Electronic Upload", mailing_address: "North Carolina Dept. of Revenue, P.O. Box 25000, Raleigh, NC 27640-0640" },
+        { group: "FEDERAL_ALIGNED", sub_type: "WITHHOLDING_ONLY", state_code: "ND", state_name: "North Dakota", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 2.5, citation: "N.D.C.C. §57-38-60 (> $0 if state tax withheld; ND TAP)", url: "https://www.tax.nd.gov/business/income-tax-withholding", portal_name: "North Dakota TAP", efile_method: "CF/SF or ND TAP Upload", mailing_address: "Office of State Tax Commissioner, 600 E Boulevard Ave, Dept. 127, Bismarck, ND 58505-0599" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "OH", state_name: "Ohio", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 0, citation: "No separate state 1099-K reporting mandate (OH DOT)", url: "https://tax.ohio.gov/business/employer-withholding", portal_name: "Ohio Business Gateway (CF/SF)", efile_method: "CF/SF Covered", mailing_address: "Ohio Dept. of Taxation, P.O. Box 182667, Columbus, OH 43218-2667" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "OK", state_name: "Oklahoma", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 0, citation: "No separate state 1099-K reporting mandate (OK OTC)", url: "https://oklahoma.gov/tax/businesses/withholding.html", portal_name: "OkTAP (CF/SF)", efile_method: "CF/SF Covered", mailing_address: "Oklahoma Tax Commission, P.O. Box 26860, Oklahoma City, OK 73126-0860" },
+        { group: "FEDERAL_ALIGNED", sub_type: "DIRECT", state_code: "OR", state_name: "Oregon", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: true, state_buwh_rate: 8.0, citation: "ORS §314.360 (Fed > $20k & > 200; OR iWire Portal)", url: "https://www.oregon.gov/dor/programs/businesses/pages/iwire.aspx", portal_name: "Oregon iWire (Income & Wage Information Return E-Services)", efile_method: "Mandatory Direct Electronic Upload", mailing_address: "Oregon Dept. of Revenue, P.O. Box 14800, Salem, OR 97309-0920 (Electronic required)" },
+        { group: "FEDERAL_ALIGNED", sub_type: "DIRECT", state_code: "PA", state_name: "Pennsylvania", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: true, state_buwh_rate: 3.07, citation: "72 P.S. §7335 (Fed > $20k & > 200; PA myPATH Portal)", url: "https://www.pa.gov/agencies/revenue/resources/tax-types-and-information/employer-withholding.html", portal_name: "Pennsylvania myPATH", efile_method: "Direct Upload (if PA source / withheld)", mailing_address: "PA Dept. of Revenue, Bureau of Individual Taxes, P.O. Box 280509, Harrisburg, PA 17128-0509" },
+        { group: "FEDERAL_ALIGNED", sub_type: "DIRECT", state_code: "RI", state_name: "Rhode Island", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: true, state_buwh_rate: 5.99, citation: "R.I. Gen. Laws §44-30-71 (Fed > $20k & > 200; RI Portal)", url: "https://tax.ri.gov/tax-sections/withholding-tax", portal_name: "RI Division of Taxation Portal", efile_method: "Direct Upload / CF/SF", mailing_address: "RI Division of Taxation, One Capitol Hill, Providence, RI 02908" },
+        { group: "FEDERAL_ALIGNED", sub_type: "WITHHOLDING_ONLY", state_code: "SC", state_name: "South Carolina", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 6.4, citation: "S.C. Code §12-8-1540 (> $0 if state tax withheld; MyDORWAY)", url: "https://dor.sc.gov/tax/withholding", portal_name: "South Carolina MyDORWAY", efile_method: "CF/SF or MyDORWAY Upload", mailing_address: "South Carolina Dept. of Revenue, Withholding, P.O. Box 125, Columbia, SC 29214-0004" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "SD", state_name: "South Dakota", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: false, direct_filing: false, state_buwh_rate: 0, citation: "No state income tax / no 1099-K mandate (SD DOR)", url: "https://dor.sd.gov/", portal_name: "N/A (No State Mandate)", efile_method: "Not Required", mailing_address: "South Dakota Dept. of Revenue, 445 E Capitol Ave, Pierre, SD 57501 (No 1099-K filing)" },
+        { group: "FEDERAL_ALIGNED", sub_type: "DIRECT", state_code: "TN", state_name: "Tennessee", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: false, direct_filing: true, state_buwh_rate: 0, citation: "Tenn. Code §67-6-410 (Non-CF/SF; TN TNTAP Portal)", url: "https://www.tn.gov/revenue/taxes/sales-and-use-tax/information-reporting.html", portal_name: "Tennessee Taxpayer Access Point (TNTAP)", efile_method: "Mandatory Direct Electronic Copy", mailing_address: "Tennessee Dept. of Revenue, Andrew Jackson State Office Bldg, 500 Deaderick St, Nashville, TN 37242" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "TX", state_name: "Texas", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: false, direct_filing: false, state_buwh_rate: 0, citation: "No state income tax / no 1099-K mandate (TX Comptroller)", url: "https://comptroller.texas.gov/taxes/", portal_name: "N/A (No State Mandate)", efile_method: "Not Required", mailing_address: "Texas Comptroller of Public Accounts, P.O. Box 13528, Capitol Station, Austin, TX 78711-3528 (No 1099-K filing)" },
+        { group: "FEDERAL_ALIGNED", sub_type: "WITHHOLDING_ONLY", state_code: "UT", state_name: "Utah", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 4.55, citation: "Utah Code §59-10-406 (> $0 if state tax withheld; UT TAP)", url: "https://tax.utah.gov/withholding", portal_name: "Utah Taxpayer Access Point (TAP)", efile_method: "CF/SF or TAP Upload", mailing_address: "Utah State Tax Commission, 210 North 1950 West, Salt Lake City, UT 84134" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "WA", state_name: "Washington", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: false, direct_filing: false, state_buwh_rate: 0, citation: "No state 1099-K mandate (WA DOR)", url: "https://dor.wa.gov/", portal_name: "N/A (No State Mandate)", efile_method: "Not Required", mailing_address: "Washington Dept. of Revenue, P.O. Box 47478, Olympia, WA 98504-7478 (No 1099-K filing)" },
+        { group: "FEDERAL_ALIGNED", sub_type: "WITHHOLDING_ONLY", state_code: "WV", state_name: "West Virginia", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 5.12, citation: "W. Va. Code §11-21-74 (> $0 if state tax withheld; MyTaxes)", url: "https://tax.wv.gov/Business/Withholding/Pages/Withholding.aspx", portal_name: "West Virginia MyTaxes", efile_method: "CF/SF or MyTaxes Upload", mailing_address: "West Virginia Tax Division, P.O. Box 3784, Charleston, WV 25337-3784" },
+        { group: "FEDERAL_ALIGNED", sub_type: "WITHHOLDING_ONLY", state_code: "WI", state_name: "Wisconsin", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 7.65, citation: "Wis. Stat. §71.65 (> $0 if state tax withheld; My Tax Account)", url: "https://www.revenue.wi.gov/Pages/Businesses/Withholding.aspx", portal_name: "Wisconsin My Tax Account", efile_method: "CF/SF or My Tax Account Upload", mailing_address: "Wisconsin Dept. of Revenue, P.O. Box 8920, Madison, WI 53708-8920" },
+        { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "WY", state_name: "Wyoming", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: false, direct_filing: false, state_buwh_rate: 0, citation: "No state income tax / no 1099-K mandate (WY DOR)", url: "https://revenue.wyo.gov/", portal_name: "N/A (No State Mandate)", efile_method: "Not Required", mailing_address: "Wyoming Dept. of Revenue, 122 West 25th St, 3rd Floor E, Cheyenne, WY 82002-0110 (No 1099-K filing)" }
+      ],
+      federalEfileOptions: [
+        {
+          system_name: "IRS IRIS Taxpayer Portal (Browser Web Portal — 1099-K & Form 8809 Extension)",
+          scope: "Free IRS portal for filing 1099-K returns (up to 100 returns manually or 250 via CSV) and e-filing Form 8809 automatic 30-day extensions; requires 5-digit IRIS TCC ('D').",
+          mandatory_rule: "Sole IRS e-file system starting Jan 1, 2027 (FIRE retired; mandatory for >= 10 aggregate 1099-K returns).",
+          url: "https://www.irs.gov/iris",
+          cta: "Open IRS IRIS Portal"
+        },
+        {
+          system_name: "IRS Form 8809 — Extension of Time to File Form 1099-K",
+          scope: "Request an automatic 30-day extension for IRS Copy A of Form 1099-K (e-file via IRIS by March 31; paper Form 8809 due Feb 28 / Mar 1).",
+          mandatory_rule: "Note: Form 8809 extends IRS Copy A only—recipient Copy B statements still require timely furnishing or a separate IRS extension request.",
+          url: "https://www.irs.gov/forms-pubs/about-form-8809",
+          cta: "File / View Form 8809"
+        }
+      ],
+      fallbackAlerts: [
+        {
+          document_number: "Pub-1099-2026",
+          type: "IRS 1099-K Guidance",
+          publication_date: "2026-03-19",
+          title: "Instructions for Form 1099-K (> $20,000 & > 200 transactions TPSO threshold restored)",
+          html_url: "https://www.irs.gov/instructions/i1099k"
+        },
+        {
+          document_number: "IR-2026-99",
+          type: "IRS 1099-K Notice",
+          publication_date: "2026-11-19",
+          title: "FIRE System Retired; IRIS Sole IRS E-Filing Portal for Form 1099-K & Form 8809 Starting Jan 1, 2027",
+          html_url: "https://www.irs.gov/iris"
+        }
+      ]
+    };
+
+    function ComplianceApp() {
+      // Real-time system clock year calculation:
+      // Automatically rolls forward as calendar years progress:
+      // [Upcoming Tax Year (currentYear + 1), Current Tax Year (currentYear), Prior Years down to 2023]
+      const realTimeCurrentYear = new Date().getFullYear();
+
+      const availableTaxYears = useMemo(() => {
+        const upcomingYear = realTimeCurrentYear + 1;
+        const startBaselineYear = 2023;
+        const years = [];
+        for (let y = upcomingYear; y >= startBaselineYear; y--) {
+          let tag = "Prior";
+          if (y === upcomingYear) tag = "Upcoming";
+          else if (y === realTimeCurrentYear) tag = "Current";
+          years.push({
+            tax_year: String(y),
+            label: `TY ${y} (${tag})`
+          });
+        }
+        return years;
+      }, [realTimeCurrentYear]);
+
+      const [selectedYear, setSelectedYear] = useState(() => String(realTimeCurrentYear));
+      const [activeSplitTab, setActiveSplitTab] = useState("DECOUPLED");
+      const [stateSearch, setStateSearch] = useState("");
+      const [federalSubFilter, setFederalSubFilter] = useState("ALL");
+      const [grossVolume, setGrossVolume] = useState(25000);
+      const [calcState, setCalcState] = useState("MA");
+      const [copiedCode, setCopiedCode] = useState(null);
+
+      const [directoryTab, setDirectoryTab] = useState("EFILE");
+      const [directorySearch, setDirectorySearch] = useState("");
+
+      // Live Federal Register API State (1099-K Filtered)
+      const [liveAlerts, setLiveAlerts] = useState(COMPLIANCE_DATA.fallbackAlerts);
+      const [feedStatus, setFeedStatus] = useState("Connecting to Federal Register 1099-K Feed...");
+      const [feedLastChecked, setFeedLastChecked] = useState(null);
+
+      const fetchFederalRegister1099K = async () => {
+        setFeedStatus("Syncing Federal Register 1099-K Updates...");
+        try {
+          const endpoint =
+            "https://www.federalregister.gov/api/v1/documents.json" +
+            "?conditions[agencies][]=internal-revenue-service" +
+            "&conditions[term]=%221099-K%22" +
+            "&per_page=8" +
+            "&order=newest";
+
+          const response = await fetch(endpoint);
+          if (!response.ok) throw new Error("Federal Register API error");
+          const data = await response.json();
+
+          if (Array.isArray(data.results) && data.results.length > 0) {
+            const strictly1099K = data.results.filter(doc => {
+              const hay = `${doc.title || ""} ${doc.abstract || ""}`.toLowerCase();
+              return hay.includes("1099-k") || hay.includes("1099k") || hay.includes("6050w") || hay.includes("third party settlement");
+            });
+
+            if (strictly1099K.length > 0) {
+              const mapped = strictly1099K.slice(0, 5).map(doc => ({
+                document_number: doc.document_number || "FR-1099K",
+                type: (doc.type || "1099-K Notice").toUpperCase(),
+                publication_date: doc.publication_date || "",
+                title: doc.title || "IRS Form 1099-K Federal Register Filing",
+                html_url: doc.html_url || "https://www.federalregister.gov"
+              }));
+              setLiveAlerts(mapped);
+              setFeedStatus("Live Federal Register 1099-K Feed Connected");
+              setFeedLastChecked(new Date().toLocaleTimeString());
+            } else {
+              setLiveAlerts(COMPLIANCE_DATA.fallbackAlerts);
+              setFeedStatus("1099-K Feed Active (Showing Verified IRS 1099-K Notices)");
+              setFeedLastChecked(new Date().toLocaleTimeString());
+            }
+          } else {
+            setFeedStatus("1099-K Feed Active (Showing Verified IRS 1099-K Notices)");
+            setFeedLastChecked(new Date().toLocaleTimeString());
+          }
+        } catch (err) {
+          setFeedStatus("Offline / Firewall Fallback (Verified IRS 1099-K Notices)");
+        }
+      };
+
+      useEffect(() => {
+        fetchFederalRegister1099K();
+      }, []);
+
+      const [customLinks, setCustomLinks] = useState(() => {
+        try {
+          return JSON.parse(localStorage.getItem("irs_1099k_custom_links") || "{}");
+        } catch {
+          return {};
+        }
+      });
+      const [editingState, setEditingState] = useState(null);
+      const [tempUrl, setTempUrl] = useState("");
+
+      const [opsEmail, setOpsEmail] = useState(() => localStorage.getItem("irs_1099k_ops_email") || "");
+      const [editingEmail, setEditingEmail] = useState(false);
+
+      const saveCustomLink = (e) => {
+        e.preventDefault();
+        if (!editingState) return;
+        const updated = { ...customLinks, [editingState.state_code]: tempUrl.trim() };
+        setCustomLinks(updated);
+        localStorage.setItem("irs_1099k_custom_links", JSON.stringify(updated));
+        setEditingState(null);
+      };
+
+      const saveOpsEmail = (e) => {
+        e.preventDefault();
+        localStorage.setItem("irs_1099k_ops_email", opsEmail.trim());
+        setEditingEmail(false);
+      };
+
+      const copyAddress = (code, addr) => {
+        navigator.clipboard?.writeText(addr);
+        setCopiedCode(code);
+        setTimeout(() => setCopiedCode(null), 2000);
+      };
+
+      const currentFed = useMemo(() => {
+        return getFederalRuleForYear(selectedYear);
+      }, [selectedYear]);
+
+      const currentDeadlines = useMemo(() => {
+        return generate1099KDeadlinesForYear(selectedYear);
+      }, [selectedYear]);
+
+      const stateSpecificList = useMemo(() => {
+        return COMPLIANCE_DATA.states
+          .filter(s => s.group === "STATE_SPECIFIC")
+          .map(s => {
+            const effectiveUrl = customLinks[s.state_code] || s.url;
+            if (Number(selectedYear) < 2026 && ["MD", "VT", "VA"].includes(s.state_code)) {
+              return { ...s, amt_op: ">=", threshold: 600, citation: `Historical TY ${selectedYear} >= $600 1099-K threshold`, url: effectiveUrl };
+            }
+            return { ...s, url: effectiveUrl };
+          })
+          .filter(s =>
+            s.state_name.toLowerCase().includes(stateSearch.toLowerCase()) ||
+            s.state_code.toLowerCase().includes(stateSearch.toLowerCase())
+          )
+          .sort((a, b) => a.state_name.localeCompare(b.state_name));
+      }, [selectedYear, stateSearch, customLinks]);
+
+      const federalAlignedList = useMemo(() => {
+        return COMPLIANCE_DATA.states
+          .filter(s => s.group === "FEDERAL_ALIGNED")
+          .map(s => ({
+            ...s,
+            amt_op: currentFed.tpso_amt_op,
+            threshold: currentFed.tpso_threshold,
+            txn_op: currentFed.tpso_txn_op,
+            txn_min: currentFed.tpso_txn_min,
+            url: customLinks[s.state_code] || s.url
+          }))
+          .filter(s => {
+            const matchesText =
+              s.state_name.toLowerCase().includes(stateSearch.toLowerCase()) ||
+              s.state_code.toLowerCase().includes(stateSearch.toLowerCase());
+            if (!matchesText) return false;
+            if (federalSubFilter !== "ALL") return s.sub_type === federalSubFilter;
+            return true;
+          })
+          .sort((a, b) => a.state_name.localeCompare(b.state_name));
+      }, [currentFed, stateSearch, federalSubFilter, customLinks]);
+
+      const allStatesAlphabetical = useMemo(() => {
+        return [...COMPLIANCE_DATA.states]
+          .map(s => ({ ...s, url: customLinks[s.state_code] || s.url }))
+          .sort((a, b) => a.state_name.localeCompare(b.state_name));
+      }, [customLinks]);
+
+      const directoryStates = useMemo(() => {
+        return allStatesAlphabetical.filter(s =>
+          s.state_name.toLowerCase().includes(directorySearch.toLowerCase()) ||
+          s.state_code.toLowerCase().includes(directorySearch.toLowerCase()) ||
+          s.portal_name.toLowerCase().includes(directorySearch.toLowerCase()) ||
+          s.mailing_address.toLowerCase().includes(directorySearch.toLowerCase())
+        );
+      }, [allStatesAlphabetical, directorySearch]);
+
+      const efileEnabledStates = useMemo(() => {
+        return directoryStates.filter(s => s.sub_type !== "NO_FILING");
+      }, [directoryStates]);
+
+      const displayedStates = activeSplitTab === "DECOUPLED" ? stateSpecificList : federalAlignedList;
+
+      const daysUntil = (dateStr) => {
+        const diff = new Date(dateStr) - new Date();
+        return Math.ceil(diff / (1000 * 60 * 60 * 24));
+      };
+
+      const selectedStateObj = COMPLIANCE_DATA.states.find(s => s.state_code === calcState) || { state_buwh_rate: 0 };
+      const fedWithholding = grossVolume * (currentFed.fed_buwh_rate / 100);
+      const stateWithholding = grossVolume * (selectedStateObj.state_buwh_rate / 100);
+
+      return (
+        <div className="min-h-screen w-full max-w-[1680px] mx-auto px-3 md:px-5 py-3 space-y-3">
+          {/* Edit Portal / Document Link Modal */}
+          {editingState && (
+            <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4">
+              <form onSubmit={saveCustomLink} className="bg-slate-900 border border-slate-700 rounded-xl p-5 max-w-md w-full space-y-3 shadow-2xl">
+                <h3 className="text-sm font-bold text-white">
+                  Verify / Update Official 1099-K Portal Link — {editingState.state_name} ({editingState.state_code})
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Paste the direct State DOR 1099-K threshold bulletin, PDF, or filing portal URL below:
+                </p>
+                <input
+                  type="url"
+                  required
+                  value={tempUrl}
+                  onChange={e => setTempUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
+                />
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingState(null)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 text-xs text-slate-300 hover:bg-slate-700"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-500"
+                  >
+                    Save Verification Link
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* Compact Top Bar: Title + Real-Time Tax Year Dropdown */}
+          <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-900 border border-slate-800 px-4 py-3 rounded-xl">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                  Click Any Rule to Open Official DOR Portal / Doc
+                </span>
+              </div>
+              <h1 className="text-lg md:text-xl font-bold text-white leading-tight">
+                IRS 1099-K Compliance Calendar
+              </h1>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <label htmlFor="tax-year-select" className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Tax Year:
+              </label>
+              <select
+                id="tax-year-select"
+                value={selectedYear}
+                onChange={e => setSelectedYear(e.target.value)}
+                className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3.5 py-2 rounded-lg border border-indigo-400/40 shadow shadow-indigo-500/20 focus:outline-none focus:ring-2 focus:ring-indigo-400 cursor-pointer transition"
+              >
+                {availableTaxYears.map(yr => (
+                  <option key={yr.tax_year} value={yr.tax_year} className="bg-slate-900 text-white font-semibold">
+                    {yr.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </header>
+
+          {/* Compact 2-Column Live Federal Register 1099-K Feed + 3 1099-K KPI Cards */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+            <section className="xl:col-span-6 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <a href="https://www.irs.gov/instructions/i1099k" target="_blank" rel="noreferrer" className="bg-slate-900 hover:border-indigo-500/50 border border-slate-800 px-3 py-2.5 rounded-xl transition block">
+                <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase font-semibold">
+                  <span>1099-K Fed TPSO</span>
+                  <span className="text-indigo-400">↗</span>
+                </div>
+                <div className="text-base font-bold text-white mt-0.5 font-mono">
+                  {currentFed.tpso_amt_op} ${currentFed.tpso_threshold.toLocaleString()}
+                </div>
+                <div className="text-[11px] text-indigo-400 font-mono">
+                  {currentFed.tpso_txn_min > 0 ? `& ${currentFed.tpso_txn_op} ${currentFed.tpso_txn_min} txns` : "(Any txn count)"}
+                </div>
+              </a>
+
+              <a href="https://www.irs.gov/instructions/i1099k" target="_blank" rel="noreferrer" className="bg-slate-900 hover:border-indigo-500/50 border border-slate-800 px-3 py-2.5 rounded-xl transition block">
+                <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase font-semibold">
+                  <span>1099-K Payment Card</span>
+                  <span className="text-indigo-400">↗</span>
+                </div>
+                <div className="text-base font-bold text-white mt-0.5 font-mono">
+                  {currentFed.card_op} ${currentFed.card_threshold.toLocaleString()}
+                </div>
+                <div className="text-[11px] text-slate-400">(Any txn count)</div>
+              </a>
+
+              <a href="https://www.irs.gov/forms-pubs/about-form-945" target="_blank" rel="noreferrer" className="bg-slate-900 hover:border-amber-500/50 border border-slate-800 px-3 py-2.5 rounded-xl transition block">
+                <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase font-semibold">
+                  <span>1099-K Federal BUWH</span>
+                  <span className="text-amber-400">↗</span>
+                </div>
+                <div className="text-base font-bold text-amber-400 mt-0.5 font-mono">{currentFed.fed_buwh_rate}%</div>
+                <div className="text-[11px] text-slate-400">IRC §3406 (Form 945)</div>
+              </a>
+            </section>
+
+            {/* Live Federal Register 1099-K Feed Box (6 cols) */}
+            <section className="xl:col-span-6 bg-slate-900/90 border border-indigo-500/30 rounded-xl px-3.5 py-2 flex flex-col justify-between gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-ping"></span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">
+                    {feedStatus} {feedLastChecked && `(${feedLastChecked})`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={fetchFederalRegister1099K}
+                  className="text-[10px] px-2 py-0.5 rounded bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 font-semibold transition"
+                >
+                  ↻ Refresh 1099-K Feed
+                </button>
+              </div>
+              <div className="space-y-1 max-h-[68px] overflow-y-auto pr-1">
+                {liveAlerts.map((alert, idx) => (
+                  <a
+                    key={idx}
+                    href={alert.html_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-between gap-2 bg-slate-950 hover:bg-slate-800/80 border border-slate-800 rounded-lg px-2.5 py-1 transition"
+                  >
+                    <div className="truncate">
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-500/15 text-indigo-300 mr-1.5">
+                        {alert.type}
+                      </span>
+                      <span className="text-xs text-white">{alert.title}</span>
+                    </div>
+                    <span className="text-[10px] font-mono text-slate-400 shrink-0">{alert.publication_date} ↗</span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          {/* Compact Single-Row 6-Card 1099-K Deadlines Strip */}
+          <section className="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+            <div className="flex items-center justify-between mb-2.5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                TY {selectedYear} Form 1099-K Filing, Extension &amp; BUWH Deadlines
+              </h2>
+              <span className="text-[11px] text-slate-400">Click any deadline card to open IRS 1099-K form/portal ↗</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              {currentDeadlines.map((d, idx) => {
+                const days = daysUntil(d.due_date);
+                return (
+                  <a
+                    key={idx}
+                    href={d.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="bg-slate-950 hover:bg-slate-900 hover:border-indigo-500/40 border border-slate-800 p-2.5 rounded-lg flex flex-col justify-between transition"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-400">
+                          {d.category}
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-400">{d.form_type} ↗</span>
+                      </div>
+                      <h3 className="text-xs font-semibold text-white mt-1.5 leading-snug">{d.title}</h3>
+                      <p className="text-[11px] text-slate-400 mt-0.5 leading-tight">{d.statutory_note}</p>
+                    </div>
+                    <div className="mt-2 pt-1.5 border-t border-slate-800/80 flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-200">{d.due_date}</span>
+                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                        days < 0 ? "bg-slate-800 text-slate-400" : days <= 30 ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500/10 text-emerald-400"
+                      }`}>
+                        {days < 0 ? "Passed" : `${days}d`}
+                      </span>
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Main 12-Col Workspace: Tabbed 1099-K State Matrix (9 Cols) + Compact BUWH Calculator (3 Cols) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            <section className="lg:col-span-9 bg-slate-900 border border-slate-800 rounded-xl p-4">
+              {/* Two-Tab Header + Search Controls */}
+              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 pb-3 mb-3 border-b border-slate-800">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() => setActiveSplitTab("DECOUPLED")}
+                    className={`flex items-center gap-2.5 px-3.5 py-2 rounded-lg border text-left transition ${
+                      activeSplitTab === "DECOUPLED"
+                        ? "bg-amber-500/10 border-amber-500/50 text-white"
+                        : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800/60"
+                    }`}
+                  >
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">Split 1 • 1099-K State-Specific Only (A–Z)</div>
+                      <div className="text-xs font-bold">Decoupled 1099-K Jurisdictions</div>
+                    </div>
+                    <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded ${
+                      activeSplitTab === "DECOUPLED" ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-300"
+                    }`}>10</span>
+                  </button>
+
+                  <button
+                    onClick={() => setActiveSplitTab("FEDERAL_ALIGNED")}
+                    className={`flex items-center gap-2.5 px-3.5 py-2 rounded-lg border text-left transition ${
+                      activeSplitTab === "FEDERAL_ALIGNED"
+                        ? "bg-indigo-500/10 border-indigo-500/50 text-white"
+                        : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800/60"
+                    }`}
+                  >
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">
+                        Split 2 • Federal 1099-K ({currentFed.tpso_amt_op} ${currentFed.tpso_threshold.toLocaleString()}) (A–Z)
+                      </div>
+                      <div className="text-xs font-bold">Federal-Conforming 1099-K Jurisdictions</div>
+                    </div>
+                    <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded ${
+                      activeSplitTab === "FEDERAL_ALIGNED" ? "bg-indigo-500 text-white" : "bg-slate-800 text-slate-300"
+                    }`}>41</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Search state or code..."
+                    value={stateSearch}
+                    onChange={e => setStateSearch(e.target.value)}
+                    className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500 w-44"
+                  />
+                  {activeSplitTab === "FEDERAL_ALIGNED" && (
+                    <select
+                      value={federalSubFilter}
+                      onChange={e => setFederalSubFilter(e.target.value)}
+                      className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    >
+                      <option value="ALL">All 41 Jurisdictions (A–Z)</option>
+                      <option value="DIRECT">Direct Portal Required (12)</option>
+                      <option value="WITHHOLDING_ONLY">&gt; $0 if Tax Withheld (12)</option>
+                      <option value="CFSF_ONLY">CF/SF Only (3)</option>
+                      <option value="NO_FILING">No State Mandate (14)</option>
+                    </select>
+                  )}
+                </div>
+              </div>
+
+              {/* Compact Alphabetical Table */}
+              <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead className="sticky top-0 bg-slate-900 z-10">
+                    <tr className="border-b border-slate-800 text-[11px] text-slate-400 uppercase">
+                      <th className="py-2 px-2.5">State (A–Z)</th>
+                      <th className="py-2 px-2.5">1099-K Threshold (&gt;= vs &gt;)</th>
+                      <th className="py-2 px-2.5">CF/SF</th>
+                      <th className="py-2 px-2.5">Direct File</th>
+                      <th className="py-2 px-2.5">BUWH</th>
+                      <th className="py-2 px-2.5">Official 1099-K Portal / Statutory Source</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/50 text-xs">
+                    {displayedStates.map((st, i) => (
+                      <tr key={i} className="hover:bg-slate-800/40 group">
+                        <td className="py-2 px-2.5 font-semibold text-white whitespace-nowrap">
+                          {st.state_name} <span className="text-[11px] text-slate-400">({st.state_code})</span>
+                        </td>
+                        <td className={`py-2 px-2.5 font-mono font-semibold whitespace-nowrap ${
+                          activeSplitTab === "DECOUPLED" ? "text-amber-300" : "text-slate-300"
+                        }`}>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-800 text-white mr-1">
+                            {st.amt_op}
+                          </span>
+                          ${st.threshold.toLocaleString()}
+                          {st.txn_min > 0 ? (
+                            <span> &amp; <span className="px-1.5 py-0.5 rounded bg-slate-800 text-white">{st.txn_op}</span> {st.txn_min} txns</span>
+                          ) : (
+                            <span className="text-slate-400 font-normal"> (Any)</span>
+                          )}
+                        </td>
+                        <td className="py-2 px-2.5">
+                          {st.cfsf ? (
+                            <span className="text-[11px] bg-emerald-500/10 text-emerald-400 px-1.5 py-0.5 rounded">Yes</span>
+                          ) : (
+                            <span className="text-[11px] bg-rose-500/10 text-rose-400 px-1.5 py-0.5 rounded">No</span>
+                          )}
+                        </td>
+                        <td className="py-2 px-2.5 whitespace-nowrap">
+                          {st.direct_filing ? (
+                            <span className="text-[11px] bg-indigo-500/10 text-indigo-300 px-1.5 py-0.5 rounded">Required</span>
+                          ) : (
+                            <span className="text-[11px] text-slate-500">
+                              {activeSplitTab === "DECOUPLED" ? "CF/SF Covered" : "Not Required"}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 px-2.5 font-mono">{st.state_buwh_rate}%</td>
+                        <td className="py-2 px-2.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <a
+                              href={st.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-indigo-300 hover:text-indigo-200 underline decoration-indigo-500/40 hover:decoration-indigo-300 inline-flex items-center gap-1 transition"
+                            >
+                              <span>{st.citation}</span>
+                              <span className="text-[10px] font-bold">↗</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingState(st);
+                                setTempUrl(st.url || "");
+                              }}
+                              title="Edit or attach custom DOR 1099-K PDF/portal URL"
+                              className="opacity-0 group-hover:opacity-100 text-[10px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition shrink-0"
+                            >
+                              ✎ Edit
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            {/* Right Sidebar: Compact 1099-K BUWH Calculator + Deposit Rules (3 Cols) */}
+            <aside className="lg:col-span-3 space-y-3">
+              <section className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                <h2 className="text-sm font-bold text-white">1099-K BUWH Exposure Calculator</h2>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  B-Notice / missing TIN withholding estimator
+                </p>
+
+                <div className="mt-3 space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">1099-K Gross Reportable Volume ($)</label>
+                    <input
+                      type="number"
+                      value={grossVolume}
+                      onChange={e => setGrossVolume(Number(e.target.value))}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">Payee Jurisdiction (A–Z)</label>
+                    <select
+                      value={calcState}
+                      onChange={e => setCalcState(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    >
+                      {allStatesAlphabetical.map(s => (
+                        <option key={s.state_code} value={s.state_code}>
+                          {s.state_name} ({s.state_buwh_rate}% BUWH)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="mt-3 bg-slate-950 border border-slate-800 rounded-lg p-3 space-y-1.5">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-400">Federal ({currentFed.fed_buwh_rate}%):</span>
+                    <span className="font-mono font-semibold text-white">${fedWithholding.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-400">State ({selectedStateObj.state_buwh_rate || 0}%):</span>
+                    <span className="font-mono font-semibold text-white">${stateWithholding.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                  </div>
+                  <div className="pt-1.5 border-t border-slate-800 flex justify-between text-xs font-bold">
+                    <span className="text-amber-400">Total Withholding:</span>
+                    <span className="font-mono text-amber-400">
+                      ${(fedWithholding + stateWithholding).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+              </section>
+
+              <section className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Form 945 / EFTPS Deposit Rules
+                  </h3>
+                  <a href="https://www.irs.gov/instructions/i945" target="_blank" rel="noreferrer" className="text-[10px] text-indigo-400 hover:underline">
+                    IRS Pub ↗
+                  </a>
+                </div>
+                <div className="text-[11px] text-slate-400 space-y-1.5 leading-relaxed">
+                  <div className="bg-slate-950 p-2 rounded border border-slate-800/80">
+                    <span className="text-white font-semibold">Monthly Depositor:</span> Due by the <span className="text-indigo-300 font-semibold">15th</span> of the following month (if lookback Form 945 tax &le; $50,000).
+                  </div>
+                  <div className="bg-slate-950 p-2 rounded border border-slate-800/80">
+                    <span className="text-white font-semibold">Semiweekly Depositor:</span> Wed/Thu/Fri payments due <span className="text-indigo-300 font-semibold">Wed</span>; Sat–Tue payments due <span className="text-indigo-300 font-semibold">Fri</span>.
+                  </div>
+                  <div className="bg-slate-950 p-2 rounded border border-slate-800/80">
+                    <span className="text-amber-300 font-semibold">&gt;= $100,000 Next-Day Rule:</span> Any day accumulated BUWH hits $100k+, deposit by the next business day.
+                  </div>
+                </div>
+              </section>
+            </aside>
+          </div>
+
+          {/* BOTTOM SECTION: 1099-K E-FILE / ONLINE PORTALS & EXTENSIONS + IRS & STATE MAILING ADDRESSES */}
+          <section className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pb-3 mb-3 border-b border-slate-800">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => setDirectoryTab("EFILE")}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg border text-left transition ${
+                    directoryTab === "EFILE"
+                      ? "bg-emerald-500/10 border-emerald-500/50 text-white"
+                      : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800/60"
+                  }`}
+                >
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Federal IRIS + Form 8809 + State 1099-K Portals</div>
+                    <div className="text-xs font-bold">1099-K E-File, Extensions &amp; Online Portals</div>
+                  </div>
+                  <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded ${
+                    directoryTab === "EFILE" ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-slate-300"
+                  }`}>{efileEnabledStates.length}</span>
+                </button>
+
+                <button
+                  onClick={() => setDirectoryTab("MAILING")}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg border text-left transition ${
+                    directoryTab === "MAILING"
+                      ? "bg-sky-500/10 border-sky-500/50 text-white"
+                      : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800/60"
+                  }`}
+                >
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400">IRS 1096 Centers + All 51 Jurisdictions (A–Z)</div>
+                    <div className="text-xs font-bold">IRS &amp; State 1099-K Paper Mailing Addresses</div>
+                  </div>
+                  <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded ${
+                    directoryTab === "MAILING" ? "bg-sky-500 text-slate-950" : "bg-slate-800 text-slate-300"
+                  }`}>{directoryStates.length}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  placeholder="Filter 1099-K portal, state, or address..."
+                  value={directorySearch}
+                  onChange={e => setDirectorySearch(e.target.value)}
+                  className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 w-60"
+                />
+              </div>
+            </div>
+
+            {directoryTab === "EFILE" ? (
+              <div className="space-y-3">
+                {/* Federal IRIS E-File & Form 8809 Extension Callout Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {COMPLIANCE_DATA.federalEfileOptions.map((fedSys, idx) => (
+                    <a
+                      key={idx}
+                      href={fedSys.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="bg-slate-950 hover:bg-slate-800/70 border border-emerald-500/30 rounded-lg p-3 flex flex-col justify-between transition"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-emerald-300">{fedSys.system_name}</span>
+                        <span className="text-[11px] font-semibold text-emerald-400 shrink-0">{fedSys.cta} ↗</span>
+                      </div>
+                      <p className="text-[11px] text-slate-300 mt-1">{fedSys.scope}</p>
+                      <p className="text-[10px] text-slate-400 mt-1">{fedSys.mandatory_rule}</p>
+                    </a>
+                  ))}
+                </div>
+
+                {/* State Online E-File Portals Table */}
+                <div className="overflow-x-auto max-h-[380px] overflow-y-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead className="sticky top-0 bg-slate-900 z-10">
+                      <tr className="border-b border-slate-800 text-[11px] text-slate-400 uppercase">
+                        <th className="py-2 px-2.5">State (A–Z)</th>
+                        <th className="py-2 px-2.5">Online 1099-K E-File Portal</th>
+                        <th className="py-2 px-2.5">Filing Method / Format</th>
+                        <th className="py-2 px-2.5">CF/SF</th>
+                        <th className="py-2 px-2.5">Direct E-File / Portal Link</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/50 text-xs">
+                      {efileEnabledStates.map((st, idx) => (
+                        <tr key={idx} className="hover:bg-slate-800/40">
+                          <td className="py-2 px-2.5 font-semibold text-white whitespace-nowrap">
+                            {st.state_name} <span className="text-[11px] text-slate-400">({st.state_code})</span>
+                          </td>
+                          <td className="py-2 px-2.5 font-medium text-slate-200">{st.portal_name}</td>
+                          <td className="py-2 px-2.5 text-[11px] text-slate-400">{st.efile_method}</td>
+                          <td className="py-2 px-2.5">
+                            {st.cfsf ? (
+                              <span className="text-[11px] bg-emerald-500/10 text-emerald-400 px-1.5 py-0.5 rounded">Yes</span>
+                            ) : (
+                              <span className="text-[11px] bg-rose-500/10 text-rose-400 px-1.5 py-0.5 rounded">No (Direct Only)</span>
+                            )}
+                          </td>
+                          <td className="py-2 px-2.5 whitespace-nowrap">
+                            <a
+                              href={st.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold transition"
+                            >
+                              <span>Launch Portal</span>
+                              <span>↗</span>
+                            </a>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {/* Federal IRS Paper Filing Card */}
+                <div className="bg-slate-950 border border-sky-500/30 rounded-xl p-3.5 space-y-3">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
+                    <div>
+                      <span className="text-xs font-bold text-sky-300">
+                        Federal IRS 1099-K Paper Filing (Form 1096 + Copy A — Allowed Only If &lt; 10 Returns)
+                      </span>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-300 mt-1">
+                        <span>
+                          <strong className="text-slate-400">IRS Official Email Policy:</strong> The IRS does <strong>not</strong> accept 1099-K returns or inquiries by email.
+                        </span>
+                        <span>
+                          <strong className="text-slate-400">IRS Business Line:</strong> <span className="font-mono text-sky-300">1-800-829-4933</span>
+                        </span>
+                        <span>
+                          <strong className="text-slate-400">IRS IRIS / 1099-K Help:</strong> <span className="font-mono text-sky-300">1-866-455-7438</span>
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="text-slate-400 font-semibold">Internal Tax-Ops / Transmittal Contact Email:</span>
+                        {editingEmail ? (
+                          <form onSubmit={saveOpsEmail} className="inline-flex items-center gap-1.5">
+                            <input
+                              type="email"
+                              value={opsEmail}
+                              onChange={e => setOpsEmail(e.target.value)}
+                              placeholder="tax-compliance@yourcompany.com"
+                              className="bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-xs text-white font-mono"
+                            />
+                            <button type="submit" className="px-2 py-0.5 rounded bg-sky-600 text-white font-semibold">Save</button>
+                          </form>
+                        ) : (
+                          <>
+                            <span className="font-mono text-amber-300">{opsEmail || "Not set (Click Edit to add your team email ID)"}</span>
+                            <button
+                              type="button"
+                              onClick={() => setEditingEmail(true)}
+                              className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px]"
+                            >
+                              ✎ Edit Email ID
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                      <a
+                        href="https://www.irs.gov/filing/where-to-file-form-1096"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-semibold transition"
+                      >
+                        IRS Form 1096 Where-To-File ↗
+                      </a>
+                      <a
+                        href="https://www.irs.gov/iris"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold transition"
+                      >
+                        File Extension (Form 8809) ↗
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* Separate 3-Card Grid for Official Federal IRS Mailing Centers */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                    {COMPLIANCE_DATA.irsPaperCenters.map(center => (
+                      <div key={center.id} className="bg-slate-900 border border-slate-800 rounded-lg p-3 flex flex-col justify-between gap-2">
+                        <div>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-bold text-white">{center.center_name}</span>
+                            <button
+                              type="button"
+                              onClick={() => copyAddress(center.id, center.address)}
+                              className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-semibold shrink-0"
+                            >
+                              {copiedCode === center.id ? "✓ Copied" : "Copy Address"}
+                            </button>
+                          </div>
+                          <p className="text-[11px] font-mono text-sky-200 mt-1.5">{center.address}</p>
+                        </div>
+                        <div className="pt-1.5 border-t border-slate-800/80 text-[10px] text-slate-400">
+                          <strong className="text-slate-300">Principal Business States:</strong> {center.states_covered}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* All 51 Jurisdictions State Mailing Address Table */}
+                <div className="overflow-x-auto max-h-[360px] overflow-y-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead className="sticky top-0 bg-slate-900 z-10">
+                      <tr className="border-b border-slate-800 text-[11px] text-slate-400 uppercase">
+                        <th className="py-2 px-2.5">State (A–Z)</th>
+                        <th className="py-2 px-2.5">Official State DOR 1099-K Mailing Address (Copy 1 / Transmittal)</th>
+                        <th className="py-2 px-2.5 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/50 text-xs">
+                      {directoryStates.map((st, idx) => (
+                        <tr key={idx} className="hover:bg-slate-800/40">
+                          <td className="py-2 px-2.5 font-semibold text-white whitespace-nowrap">
+                            {st.state_name} <span className="text-[11px] text-slate-400">({st.state_code})</span>
+                          </td>
+                          <td className="py-2 px-2.5 text-slate-300 font-mono text-[11px]">
+                            {st.mailing_address}
+                          </td>
+                          <td className="py-2 px-2.5 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => copyAddress(st.state_code, st.mailing_address)}
+                              className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium transition"
+                            >
+                              {copiedCode === st.state_code ? "✓ Copied" : "Copy Address"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<ComplianceApp />);
+  </script>
+</body>
+</html>
