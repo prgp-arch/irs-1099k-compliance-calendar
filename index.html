@@ -4,10 +4,34 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>IRS 1099-K Compliance Calendar</title>
+  <!-- Load Tailwind CSS and React 18 / Babel Standalone -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    /* Custom subtle dark scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #020617;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+  </style>
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased text-[13px]">
   <div id="root"></div>
@@ -21,7 +45,6 @@
       const dow = date.getDay();
       if (dow === 0) date.setDate(date.getDate() + 1); // Sunday -> Monday
       if (dow === 6) date.setDate(date.getDate() + 2); // Saturday -> Monday
-      // Presidents' Day (3rd Monday of Feb) check if Feb 15-21
       const yyyy = date.getFullYear();
       const mm = String(date.getMonth() + 1).padStart(2, "0");
       const dd = String(date.getDate()).padStart(2, "0");
@@ -42,22 +65,142 @@
 
       if (ty === 2024) {
         return [
-          { tax_year: taxYearStr, category: "Recipient Copy B", title: "Issue Copy B to Payees (TY24)", form_type: "1099-K", due_date: copyBDue, statutory_note: "Jan 31 statutory payee deadline", url: "https://www.irs.gov/instructions/i1099k" },
-          { tax_year: taxYearStr, category: "IRS Paper Copy A", title: "Paper Filing (<10 Forms)", form_type: "1099-K / 1096", due_date: paperCopyADue, statutory_note: "Feb 28 paper filing deadline", url: "https://www.irs.gov/filing/where-to-file-form-1096" },
-          { tax_year: taxYearStr, category: "IRS E-File", title: "Electronic Copy A (TY24)", form_type: "1099-K", due_date: efileDue, statutory_note: "Historical > $5,000 transitional rule", url: "https://www.irs.gov/newsroom/irs-provides-transition-relief-for-third-party-settlement-organizations-form-1099-k-threshold-is-5000-for-calendar-year-2024" },
-          { tax_year: taxYearStr, category: "Filing Extension", title: "Auto 30-Day IRS Extension", form_type: "Form 8809", due_date: efileDue, statutory_note: "Extends IRS Copy A filing", url: "https://www.irs.gov/forms-pubs/about-form-8809" },
-          { tax_year: taxYearStr, category: "Annual BUWH", title: "Annual 1099-K Withheld Tax", form_type: "Form 945", due_date: form945Due, statutory_note: "Backup withholding annual return", url: "https://www.irs.gov/forms-pubs/about-form-945" },
-          { tax_year: taxYearStr, category: "Quarterly BUWH", title: "EFTPS Deposit Benchmarks", form_type: "945 / EFTPS", due_date: q4DepositDue, statutory_note: "Monthly (15th) or Semiweekly", url: "https://www.eftps.gov" }
+          {
+            tax_year: taxYearStr,
+            category: "Recipient Copy B",
+            short_label: "Copy B to Payees",
+            badge_color: "bg-indigo-500/20 text-indigo-300 border-indigo-500/40",
+            title: "Issue Copy B to Payees (TY24)",
+            form_type: "1099-K",
+            due_date: copyBDue,
+            statutory_note: "Jan 31 statutory payee deadline",
+            url: "https://www.irs.gov/instructions/i1099k"
+          },
+          {
+            tax_year: taxYearStr,
+            category: "IRS Paper Copy A",
+            short_label: "Paper Copy A",
+            badge_color: "bg-sky-500/20 text-sky-300 border-sky-500/40",
+            title: "Paper Filing (<10 Forms)",
+            form_type: "1099-K / 1096",
+            due_date: paperCopyADue,
+            statutory_note: "Feb 28 paper filing deadline",
+            url: "https://www.irs.gov/filing/where-to-file-form-1096"
+          },
+          {
+            tax_year: taxYearStr,
+            category: "IRS E-File",
+            short_label: "E-File Copy A",
+            badge_color: "bg-violet-500/20 text-violet-300 border-violet-500/40",
+            title: "Electronic Copy A (TY24)",
+            form_type: "1099-K",
+            due_date: efileDue,
+            statutory_note: "Historical > $5,000 transitional rule",
+            url: "https://www.irs.gov/newsroom/irs-provides-transition-relief-for-third-party-settlement-organizations-form-1099-k-threshold-is-5000-for-calendar-year-2024"
+          },
+          {
+            tax_year: taxYearStr,
+            category: "Filing Extension",
+            short_label: "Form 8809 Ext.",
+            badge_color: "bg-rose-500/20 text-rose-300 border-rose-500/40",
+            title: "Auto 30-Day IRS Extension",
+            form_type: "Form 8809",
+            due_date: efileDue,
+            statutory_note: "Extends IRS Copy A filing",
+            url: "https://www.irs.gov/forms-pubs/about-form-8809"
+          },
+          {
+            tax_year: taxYearStr,
+            category: "Annual BUWH",
+            short_label: "Form 945 Annual",
+            badge_color: "bg-amber-500/20 text-amber-300 border-amber-500/40",
+            title: "Annual 1099-K Withheld Tax",
+            form_type: "Form 945",
+            due_date: form945Due,
+            statutory_note: "Backup withholding annual return",
+            url: "https://www.irs.gov/forms-pubs/about-form-945"
+          },
+          {
+            tax_year: taxYearStr,
+            category: "Quarterly BUWH",
+            short_label: "EFTPS Q4 Bench.",
+            badge_color: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
+            title: "EFTPS Deposit Benchmarks",
+            form_type: "945 / EFTPS",
+            due_date: q4DepositDue,
+            statutory_note: "Monthly (15th) or Semiweekly",
+            url: "https://www.eftps.gov"
+          }
         ];
       }
 
       return [
-        { tax_year: taxYearStr, category: "Recipient Copy B", title: `Issue Copy B to Payees (TY${shortTy})`, form_type: "1099-K", due_date: copyBDue, statutory_note: `Jan 31, ${filingYear} (adj. if weekend)`, url: "https://www.irs.gov/instructions/i1099k" },
-        { tax_year: taxYearStr, category: "IRS Paper Copy A", title: "Paper Filing (<10 Forms)", form_type: "1099-K / 1096", due_date: paperCopyADue, statutory_note: `Feb 28, ${filingYear} (adj. if weekend)`, url: "https://www.irs.gov/filing/where-to-file-form-1096" },
-        { tax_year: taxYearStr, category: "IRS E-File (IRIS)", title: "Electronic Filing (>=10 Forms)", form_type: "1099-K (IRIS)", due_date: efileDue, statutory_note: ty >= 2026 ? "FIRE retired; IRIS mandatory" : "Electronic Copy A deadline", url: "https://www.irs.gov/iris" },
-        { tax_year: taxYearStr, category: "Filing Extension", title: "Auto 30-Day IRS Extension", form_type: "Form 8809 (IRIS)", due_date: efileDue, statutory_note: "E-file via IRIS (1099-K Copy A)", url: "https://www.irs.gov/iris" },
-        { tax_year: taxYearStr, category: "Annual BUWH", title: "Annual 1099-K Withheld Tax", form_type: "Form 945", due_date: form945Due, statutory_note: "Backup withholding annual return", url: "https://www.irs.gov/forms-pubs/about-form-945" },
-        { tax_year: taxYearStr, category: "Quarterly BUWH", title: "EFTPS Deposit Benchmarks", form_type: "945 / EFTPS", due_date: q4DepositDue, statutory_note: "Monthly (15th) or Semiweekly", url: "https://www.eftps.gov" }
+        {
+          tax_year: taxYearStr,
+          category: "Recipient Copy B",
+          short_label: "Copy B to Payees",
+          badge_color: "bg-indigo-500/20 text-indigo-300 border-indigo-500/40",
+          title: `Issue Copy B to Payees (TY${shortTy})`,
+          form_type: "1099-K",
+          due_date: copyBDue,
+          statutory_note: `Jan 31, ${filingYear} (adj. if weekend)`,
+          url: "https://www.irs.gov/instructions/i1099k"
+        },
+        {
+          tax_year: taxYearStr,
+          category: "IRS Paper Copy A",
+          short_label: "Paper Copy A",
+          badge_color: "bg-sky-500/20 text-sky-300 border-sky-500/40",
+          title: "Paper Filing (<10 Forms)",
+          form_type: "1099-K / 1096",
+          due_date: paperCopyADue,
+          statutory_note: `Feb 28, ${filingYear} (adj. if weekend)`,
+          url: "https://www.irs.gov/filing/where-to-file-form-1096"
+        },
+        {
+          tax_year: taxYearStr,
+          category: "IRS E-File (IRIS)",
+          short_label: "IRIS E-File",
+          badge_color: "bg-violet-500/20 text-violet-300 border-violet-500/40",
+          title: "Electronic Filing (>=10 Forms)",
+          form_type: "1099-K (IRIS)",
+          due_date: efileDue,
+          statutory_note: ty >= 2026 ? "FIRE retired; IRIS mandatory" : "Electronic Copy A deadline",
+          url: "https://www.irs.gov/iris"
+        },
+        {
+          tax_year: taxYearStr,
+          category: "Filing Extension",
+          short_label: "Form 8809 Ext.",
+          badge_color: "bg-rose-500/20 text-rose-300 border-rose-500/40",
+          title: "Auto 30-Day IRS Extension",
+          form_type: "Form 8809 (IRIS)",
+          due_date: efileDue,
+          statutory_note: "E-file via IRIS (1099-K Copy A)",
+          url: "https://www.irs.gov/iris"
+        },
+        {
+          tax_year: taxYearStr,
+          category: "Annual BUWH",
+          short_label: "Form 945 Annual",
+          badge_color: "bg-amber-500/20 text-amber-300 border-amber-500/40",
+          title: "Annual 1099-K Withheld Tax",
+          form_type: "Form 945",
+          due_date: form945Due,
+          statutory_note: "Backup withholding annual return",
+          url: "https://www.irs.gov/forms-pubs/about-form-945"
+        },
+        {
+          tax_year: taxYearStr,
+          category: "Quarterly BUWH",
+          short_label: "EFTPS Q4 Bench.",
+          badge_color: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
+          title: "EFTPS Deposit Benchmarks",
+          form_type: "945 / EFTPS",
+          due_date: q4DepositDue,
+          statutory_note: "Monthly (15th) or Semiweekly",
+          url: "https://www.eftps.gov"
+        }
       ];
     }
 
@@ -126,7 +269,7 @@
         }
       ],
       states: [
-        // SPLIT 1: DECOUPLED JURISDICTIONS (10)
+        // SPLIT 1: DECOUPLED JURISDICTIONS (10) — MD & VA updated to >= $2,000 for TY2026+; NC moved to Split 2
         { group: "STATE_SPECIFIC", state_code: "AR", state_name: "Arkansas", amt_op: ">", threshold: 2500, txn_op: "", txn_min: 0, cfsf: true, direct_filing: false, state_buwh_rate: 4.4, citation: "Ark. Code §26-51-912 (> $2,500; AR ATAP Portal)", url: "https://www.dfa.arkansas.gov/office/taxes/withholding-tax/", portal_name: "Arkansas Taxpayer Access Point (ATAP)", efile_method: "CF/SF or ATAP Web Upload (Pub 1220)", mailing_address: "Arkansas Dept. of Finance & Administration, Withholding Branch, P.O. Box 9941, Little Rock, AR 72203-9941" },
         { group: "STATE_SPECIFIC", state_code: "DC", state_name: "District of Columbia", amt_op: ">=", threshold: 600, txn_op: "", txn_min: 0, cfsf: true, direct_filing: true, state_buwh_rate: 8.95, citation: "D.C. Code §47-1805 (>= $600; MyTax.DC.gov Portal)", url: "https://otr.cfo.dc.gov/page/electronic-filing-w-2-and-1099-forms", portal_name: "MyTax.DC.gov", efile_method: "Mandatory Electronic Upload (Pub 1220)", mailing_address: "Office of Tax and Revenue, 1101 4th Street SW, Suite 270 West, Washington, DC 20024" },
         { group: "STATE_SPECIFIC", state_code: "IL", state_name: "Illinois", amt_op: ">", threshold: 1000, txn_op: ">=", txn_min: 4, cfsf: true, direct_filing: true, state_buwh_rate: 4.95, citation: "35 ILCS 5/1405.2 (> $1,000 AND >= 4 txns; MyTax IL)", url: "https://tax.illinois.gov/businesses/withholding/1099-k.html", portal_name: "MyTax Illinois (FIRE/Pub 1220 Format)", efile_method: "Mandatory Electronic Upload", mailing_address: "Illinois Dept. of Revenue, P.O. Box 19001, Springfield, IL 62794-9001" },
@@ -138,7 +281,7 @@
         { group: "STATE_SPECIFIC", state_code: "VT", state_name: "Vermont", amt_op: ">=", threshold: 2000, txn_op: "", txn_min: 0, cfsf: true, direct_filing: true, state_buwh_rate: 6.0, citation: "32 V.S.A. §5862 (>= $2,000 for 1099-K; myVTax)", url: "https://tax.vermont.gov/business/withholding/1099-reporting", portal_name: "myVTax Portal", efile_method: "Direct Electronic Upload", mailing_address: "Vermont Dept. of Taxes, 133 State Street, Montpelier, VT 05633-1401" },
         { group: "STATE_SPECIFIC", state_code: "VA", state_name: "Virginia", amt_op: ">=", threshold: 2000, txn_op: "", txn_min: 0, cfsf: true, direct_filing: true, state_buwh_rate: 5.75, citation: "Va. Code §58.1-478 (>= $2,000 / §6041; VA Web Upload)", url: "https://www.tax.virginia.gov/1099-k-reporting-requirements", portal_name: "Virginia Tax Web Upload", efile_method: "Mandatory Electronic Upload (Pub 1220)", mailing_address: "Virginia Dept. of Taxation, P.O. Box 1115, Richmond, VA 23218-1115" },
 
-        // SPLIT 2: FEDERAL-CONFORMING JURISDICTIONS (41)
+        // SPLIT 2: FEDERAL-CONFORMING JURISDICTIONS (41) — Includes NC under DIRECT
         { group: "FEDERAL_ALIGNED", sub_type: "DIRECT", state_code: "AL", state_name: "Alabama", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: true, state_buwh_rate: 5.0, citation: "Ala. Code §40-18-26 (Fed > $20k & > 200; My Alabama Taxes)", url: "https://www.revenue.alabama.gov/individual-corporate/withholding-tax/", portal_name: "My Alabama Taxes (MAT)", efile_method: "Direct Upload / CF/SF", mailing_address: "Alabama Dept. of Revenue, Withholding Tax Section, P.O. Box 327480, Montgomery, AL 36132-7480" },
         { group: "FEDERAL_ALIGNED", sub_type: "NO_FILING", state_code: "AK", state_name: "Alaska", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: false, direct_filing: false, state_buwh_rate: 0, citation: "No state individual income tax / no 1099-K mandate", url: "https://tax.alaska.gov/", portal_name: "N/A (No State Mandate)", efile_method: "Not Required", mailing_address: "Alaska Dept. of Revenue, Tax Division, P.O. Box 110420, Juneau, AK 99811-0420 (No 1099-K filing)" },
         { group: "FEDERAL_ALIGNED", sub_type: "WITHHOLDING_ONLY", state_code: "AZ", state_name: "Arizona", amt_op: ">", threshold: 20000, txn_op: ">", txn_min: 200, cfsf: true, direct_filing: false, state_buwh_rate: 2.5, citation: "A.R.S. §43-401 (> $0 if state tax withheld; AZDOR)", url: "https://azdor.gov/business/withholding-tax", portal_name: "AZTaxes.gov", efile_method: "CF/SF or AZTaxes Upload (if withheld)", mailing_address: "Arizona Dept. of Revenue, P.O. Box 29009, Phoenix, AZ 85038-9009" },
@@ -215,10 +358,39 @@
       ]
     };
 
+    const MONTH_NAMES = [
+      "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
+      "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
+    ];
+
+    const DAY_HEADERS = ["S", "M", "T", "W", "T", "F", "S"];
+
+    // Helper: Builds calendar cell matrix for a given year & monthIndex (0 = Jan, 1 = Feb, 2 = Mar)
+    function buildMonthCalendarGrid(year, monthIndex) {
+      const firstDayOfWeek = new Date(year, monthIndex, 1).getDay(); // 0 (Sun) - 6 (Sat)
+      const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+      const cells = [];
+
+      // Leading empty padding cells
+      for (let i = 0; i < firstDayOfWeek; i++) {
+        cells.push(null);
+      }
+
+      // Actual days of month
+      for (let day = 1; day <= daysInMonth; day++) {
+        const mm = String(monthIndex + 1).padStart(2, "0");
+        const dd = String(day).padStart(2, "0");
+        cells.push({
+          day,
+          dateStr: `${year}-${mm}-${dd}`
+        });
+      }
+
+      return cells;
+    }
+
     function ComplianceApp() {
       // Real-time system clock year calculation:
-      // Automatically rolls forward as calendar years progress:
-      // [Upcoming Tax Year (currentYear + 1), Current Tax Year (currentYear), Prior Years down to 2023]
       const realTimeCurrentYear = new Date().getFullYear();
 
       const availableTaxYears = useMemo(() => {
@@ -238,6 +410,9 @@
       }, [realTimeCurrentYear]);
 
       const [selectedYear, setSelectedYear] = useState(() => String(realTimeCurrentYear));
+      const [deadlineViewMode, setDeadlineViewMode] = useState("CALENDAR"); // "CALENDAR" | "CARDS"
+      const [selectedCalendarDate, setSelectedCalendarDate] = useState(null);
+
       const [activeSplitTab, setActiveSplitTab] = useState("DECOUPLED");
       const [stateSearch, setStateSearch] = useState("");
       const [federalSubFilter, setFederalSubFilter] = useState("ALL");
@@ -331,7 +506,20 @@
       };
 
       const copyAddress = (code, addr) => {
-        navigator.clipboard?.writeText(addr);
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(addr);
+          } else {
+            const ta = document.createElement("textarea");
+            ta.value = addr;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+          }
+        } catch (e) {
+          // ignore clipboard restriction errors
+        }
         setCopiedCode(code);
         setTimeout(() => setCopiedCode(null), 2000);
       };
@@ -343,6 +531,33 @@
       const currentDeadlines = useMemo(() => {
         return generate1099KDeadlinesForYear(selectedYear);
       }, [selectedYear]);
+
+      // Group deadlines by due_date string (YYYY-MM-DD) for fast lookup inside calendar cells
+      const deadlinesByDate = useMemo(() => {
+        const map = {};
+        currentDeadlines.forEach(item => {
+          if (!map[item.due_date]) map[item.due_date] = [];
+          map[item.due_date].push(item);
+        });
+        return map;
+      }, [currentDeadlines]);
+
+      // Automatically select the first statutory deadline date whenever selectedYear changes
+      useEffect(() => {
+        if (currentDeadlines.length > 0) {
+          setSelectedCalendarDate(currentDeadlines[0].due_date);
+        }
+      }, [selectedYear, currentDeadlines]);
+
+      // Filing season is January, February, and March of TY + 1
+      const filingYear = Number(selectedYear) + 1;
+      const filingSeasonMonths = useMemo(() => {
+        return [0, 1, 2].map(monthIdx => ({
+          monthIdx,
+          monthName: `${MONTH_NAMES[monthIdx]} ${filingYear}`,
+          cells: buildMonthCalendarGrid(filingYear, monthIdx)
+        }));
+      }, [filingYear]);
 
       const stateSpecificList = useMemo(() => {
         return COMPLIANCE_DATA.states
@@ -405,13 +620,16 @@
       const displayedStates = activeSplitTab === "DECOUPLED" ? stateSpecificList : federalAlignedList;
 
       const daysUntil = (dateStr) => {
-        const diff = new Date(dateStr) - new Date();
+        const diff = new Date(dateStr + "T00:00:00") - new Date();
         return Math.ceil(diff / (1000 * 60 * 60 * 24));
       };
 
       const selectedStateObj = COMPLIANCE_DATA.states.find(s => s.state_code === calcState) || { state_buwh_rate: 0 };
       const fedWithholding = grossVolume * (currentFed.fed_buwh_rate / 100);
       const stateWithholding = grossVolume * (selectedStateObj.state_buwh_rate / 100);
+
+      const activeSelectedEvents = selectedCalendarDate ? (deadlinesByDate[selectedCalendarDate] || []) : [];
+      const activeSelectedDays = selectedCalendarDate ? daysUntil(selectedCalendarDate) : 0;
 
       return (
         <div className="min-h-screen w-full max-w-[1680px] mx-auto px-3 md:px-5 py-3 space-y-3">
@@ -561,47 +779,206 @@
             </section>
           </div>
 
-          {/* Compact Single-Row 6-Card 1099-K Deadlines Strip */}
-          <section className="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
-            <div className="flex items-center justify-between mb-2.5">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                TY {selectedYear} Form 1099-K Filing, Extension &amp; BUWH Deadlines
-              </h2>
-              <span className="text-[11px] text-slate-400">Click any deadline card to open IRS 1099-K form/portal ↗</span>
+          {/* INTERACTIVE 3-MONTH FILING SEASON CALENDAR + CARD STRIP TOGGLE */}
+          <section className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                  TY {selectedYear} Form 1099-K Filing, Extension &amp; BUWH {deadlineViewMode === "CALENDAR" ? "Calendar" : "Deadlines"}
+                </h2>
+                <p className="text-[11px] text-slate-400">
+                  {deadlineViewMode === "CALENDAR"
+                    ? `Q1 ${filingYear} statutory filing window — click any highlighted date below to inspect forms & launch IRS portals`
+                    : "Click any deadline card to open IRS 1099-K form/portal ↗"}
+                </p>
+              </div>
+
+              {/* Segmented View Toggle Pill */}
+              <div className="inline-flex items-center bg-slate-950 border border-slate-800 rounded-lg p-1 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setDeadlineViewMode("CALENDAR")}
+                  className={`px-3 py-1 rounded-md text-[11px] font-semibold transition ${
+                    deadlineViewMode === "CALENDAR"
+                      ? "bg-indigo-600 text-white shadow shadow-indigo-500/30"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  Calendar View
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeadlineViewMode("CARDS")}
+                  className={`px-3 py-1 rounded-md text-[11px] font-semibold transition ${
+                    deadlineViewMode === "CARDS"
+                      ? "bg-indigo-600 text-white shadow shadow-indigo-500/30"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  Card Strip
+                </button>
+              </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
-              {currentDeadlines.map((d, idx) => {
-                const days = daysUntil(d.due_date);
-                return (
-                  <a
-                    key={idx}
-                    href={d.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="bg-slate-950 hover:bg-slate-900 hover:border-indigo-500/40 border border-slate-800 p-2.5 rounded-lg flex flex-col justify-between transition"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-400">
-                          {d.category}
-                        </span>
-                        <span className="text-[10px] font-mono text-slate-400">{d.form_type} ↗</span>
+
+            {deadlineViewMode === "CALENDAR" ? (
+              <div className="space-y-3">
+                {/* 3-Column Filing Season Monthly Grids (January, February, March of TY + 1) */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                  {filingSeasonMonths.map(monthObj => (
+                    <div
+                      key={monthObj.monthIdx}
+                      className="bg-slate-950 border border-slate-800/90 rounded-xl p-3 flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-bold tracking-wider text-slate-200">
+                            {monthObj.monthName}
+                          </span>
+                          <span className="text-[10px] font-mono text-slate-500">
+                            {monthObj.monthIdx === 0 ? "Payee & 945" : monthObj.monthIdx === 1 ? "Paper Copy A" : "IRIS E-File"}
+                          </span>
+                        </div>
+
+                        {/* Day-of-week header row */}
+                        <div className="grid grid-cols-7 gap-1 text-center mb-1">
+                          {DAY_HEADERS.map((dLabel, idx) => (
+                            <div key={idx} className="text-[10px] font-semibold text-slate-500 py-0.5">
+                              {dLabel}
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Day Cells Grid */}
+                        <div className="grid grid-cols-7 gap-1">
+                          {monthObj.cells.map((cell, idx) => {
+                            if (!cell) {
+                              return <div key={`empty-${idx}`} className="min-h-[54px] rounded-md bg-transparent" />;
+                            }
+                            const events = deadlinesByDate[cell.dateStr] || [];
+                            const hasEvents = events.length > 0;
+                            const isSelected = selectedCalendarDate === cell.dateStr;
+
+                            return (
+                              <button
+                                key={cell.dateStr}
+                                type="button"
+                                onClick={() => hasEvents && setSelectedCalendarDate(cell.dateStr)}
+                                className={`min-h-[54px] rounded-lg p-1 text-left flex flex-col justify-between border transition ${
+                                  hasEvents
+                                    ? isSelected
+                                      ? "bg-indigo-950/60 border-indigo-400 ring-1 ring-indigo-400/60 cursor-pointer"
+                                      : "bg-slate-900/90 border-indigo-500/40 hover:border-indigo-400 cursor-pointer"
+                                    : "bg-slate-900/35 border-slate-800/60 cursor-default"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between w-full">
+                                  <span
+                                    className={`text-[10px] font-mono leading-none ${
+                                      hasEvents ? "font-bold text-white" : "text-slate-500"
+                                    }`}
+                                  >
+                                    {cell.day}
+                                  </span>
+                                  {hasEvents && (
+                                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-400"></span>
+                                  )}
+                                </div>
+
+                                {hasEvents && (
+                                  <div className="space-y-0.5 w-full mt-1 overflow-hidden">
+                                    {events.map((ev, evIdx) => (
+                                      <div
+                                        key={evIdx}
+                                        title={`${ev.title} (${ev.form_type})`}
+                                        className={`text-[8.5px] leading-tight font-semibold px-1 py-0.2 rounded border truncate ${ev.badge_color}`}
+                                      >
+                                        {ev.short_label}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                      <h3 className="text-xs font-semibold text-white mt-1.5 leading-snug">{d.title}</h3>
-                      <p className="text-[11px] text-slate-400 mt-0.5 leading-tight">{d.statutory_note}</p>
                     </div>
-                    <div className="mt-2 pt-1.5 border-t border-slate-800/80 flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-200">{d.due_date}</span>
-                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
-                        days < 0 ? "bg-slate-800 text-slate-400" : days <= 30 ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500/10 text-emerald-400"
-                      }`}>
-                        {days < 0 ? "Passed" : `${days}d`}
-                      </span>
-                    </div>
-                  </a>
-                );
-              })}
-            </div>
+                  ))}
+                </div>
+
+                {/* Interactive Selected Date Detail Footer Bar */}
+                <div className="bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 font-mono">
+                      SELECTED DATE: {selectedCalendarDate}
+                    </span>
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
+                        activeSelectedDays < 0
+                          ? "bg-slate-800 text-slate-400"
+                          : activeSelectedDays <= 30
+                          ? "bg-rose-500/20 text-rose-300"
+                          : "bg-emerald-500/15 text-emerald-300"
+                      }`}
+                    >
+                      {activeSelectedDays < 0 ? "Passed" : `${activeSelectedDays}d remaining`}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeSelectedEvents.map((ev, idx) => (
+                      <a
+                        key={idx}
+                        href={ev.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 hover:border-indigo-500/50 text-[11px] text-slate-200 transition"
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${ev.badge_color.split(" ")[0].replace("/20", "")}`}></span>
+                        <span className="font-semibold text-white">{ev.title}</span>
+                        <span className="text-slate-400 font-mono">({ev.form_type})</span>
+                        <span className="text-indigo-400 font-bold">↗</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* Original 6-Card Deadlines Strip */
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                {currentDeadlines.map((d, idx) => {
+                  const days = daysUntil(d.due_date);
+                  return (
+                    <a
+                      key={idx}
+                      href={d.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="bg-slate-950 hover:bg-slate-900 hover:border-indigo-500/40 border border-slate-800 p-2.5 rounded-lg flex flex-col justify-between transition"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-400">
+                            {d.category}
+                          </span>
+                          <span className="text-[10px] font-mono text-slate-400">{d.form_type} ↗</span>
+                        </div>
+                        <h3 className="text-xs font-semibold text-white mt-1.5 leading-snug">{d.title}</h3>
+                        <p className="text-[11px] text-slate-400 mt-0.5 leading-tight">{d.statutory_note}</p>
+                      </div>
+                      <div className="mt-2 pt-1.5 border-t border-slate-800/80 flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-200">{d.due_date}</span>
+                        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                          days < 0 ? "bg-slate-800 text-slate-400" : days <= 30 ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500/10 text-emerald-400"
+                        }`}>
+                          {days < 0 ? "Passed" : `${days}d`}
+                        </span>
+                      </div>
+                    </a>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           {/* Main 12-Col Workspace: Tabbed 1099-K State Matrix (9 Cols) + Compact BUWH Calculator (3 Cols) */}
